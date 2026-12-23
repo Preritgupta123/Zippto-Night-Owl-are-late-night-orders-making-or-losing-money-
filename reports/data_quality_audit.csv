@@ -1,0 +1,10 @@
+Data Quality Issue,Rows Before,Affected Rows,Corrective Action,Rows After
+Missing Promo Codes,340249,280899,Retained as valid missing values,340249
+Missing Delivery Duration,340249,18921,Validated against transaction status,340249
+City Inconsistencies,340249,102359,Standardised 13 labels into 4 cities,340249
+Mixed Timezones,340249,102224,Converted UTC timestamps to IST,340249
+Exact Duplicate Rows,340249,1133,Included in order ID deduplication below,340249
+Duplicate Order IDs,340249,3702,Retained one record per transaction ID,336547
+Test Orders,336547,900,Excluded non-business transactions,335647
+Cancelled Orders,335647,8661,Excluded cancelled transactions,326986
+Refund Transactions,326986,10005,Separated and linked to delivered orders,316981
