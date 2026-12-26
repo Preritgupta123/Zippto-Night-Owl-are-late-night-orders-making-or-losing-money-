@@ -1,9 +1,17 @@
--- Q1 - Total Delivered Orders
+-- Zippto Night Owl
+-- 12 Business Questions
+-- Author: Prerit Gupta
+
+-- Requires orders, raw_orders, experiment_assignment and unit economics views.
+
+-- Q1. Total delivered orders after cleaning across 16 weeks
+
 SELECT
     COUNT(*) AS total_delivered_orders
 FROM orders;
 
--- Q2 - City Wise Net GMV Ranking
+-- Q2. Net GMV by city since launch, ranked
+
 WITH city_gmv AS (
     SELECT
         city,
@@ -22,7 +30,8 @@ SELECT
 FROM city_gmv
 ORDER BY city_rank, city;
 
--- Q3 - Night Order Share
+-- Q3. Night order share since launch
+
 SELECT
     COUNT(*) AS total_orders,
 
@@ -46,7 +55,8 @@ SELECT
 FROM orders
 WHERE since_launch = TRUE;
 
--- Q4 - Average Order Value
+-- Q4. Average order value for night and day orders
+
 SELECT
     order_period,
     COUNT(*) AS total_orders,
@@ -61,7 +71,8 @@ GROUP BY order_period
 
 ORDER BY order_period;
 
--- Q5 - On-Time Delivery Percentage
+-- Q5. On-time delivery percentage for night and day orders
+
 SELECT
     order_period,
 
@@ -97,7 +108,170 @@ GROUP BY order_period
 
 ORDER BY order_period;
 
--- Q8 - Night Customer Repeat Rate
+-- Q6. Contribution margin per night and day order
+
+WITH period_summary AS (
+
+    SELECT
+        order_period,
+
+        COUNT(*) AS total_orders,
+
+        SUM(net_revenue) AS total_revenue,
+
+        SUM(rider_cost) AS total_rider_cost,
+
+        SUM(packaging_cost) AS total_packaging_cost,
+
+        SUM(allocated_store_cost) AS allocated_cost,
+
+        SUM(contribution_margin) AS total_cm
+
+    FROM order_profitability
+
+    GROUP BY order_period
+),
+
+extra_cost AS (
+
+    SELECT
+        SUM(unallocated_store_cost) AS unallocated_cost
+
+    FROM store_night_costs
+)
+
+SELECT
+    p.order_period,
+
+    p.total_orders,
+
+    ROUND(p.total_revenue, 2)
+        AS total_net_revenue,
+
+    ROUND(p.total_rider_cost, 2)
+        AS total_rider_cost,
+
+    ROUND(p.total_packaging_cost, 2)
+        AS total_packaging_cost,
+
+    ROUND(
+        p.allocated_cost +
+        CASE
+            WHEN p.order_period = 'Night'
+            THEN e.unallocated_cost
+            ELSE 0
+        END,
+        2
+    ) AS total_store_cost,
+
+    ROUND(
+        p.total_cm -
+        CASE
+            WHEN p.order_period = 'Night'
+            THEN e.unallocated_cost
+            ELSE 0
+        END,
+        2
+    ) AS total_contribution_margin,
+
+    ROUND(
+        (
+            p.total_cm -
+            CASE
+                WHEN p.order_period = 'Night'
+                THEN e.unallocated_cost
+                ELSE 0
+            END
+        ) / p.total_orders,
+        2
+    ) AS cm_per_order
+
+FROM period_summary AS p
+
+CROSS JOIN extra_cost AS e
+
+ORDER BY p.order_period;
+
+-- Q7. City with the most negative night contribution margin
+
+WITH city_summary AS (
+
+    SELECT
+        city,
+
+        COUNT(*) AS night_orders,
+
+        SUM(net_revenue) AS total_revenue,
+
+        SUM(variable_cost) AS total_variable_cost,
+
+        SUM(allocated_store_cost) AS allocated_cost,
+
+        SUM(contribution_margin) AS total_cm
+
+    FROM order_profitability
+
+    WHERE is_night = TRUE
+
+    GROUP BY city
+),
+
+extra_cost AS (
+
+    SELECT
+        city,
+
+        SUM(unallocated_store_cost)
+            AS unallocated_cost
+
+    FROM store_night_costs
+
+    GROUP BY city
+)
+
+SELECT
+    c.city,
+
+    c.night_orders,
+
+    ROUND(
+        c.total_revenue / c.night_orders,
+        2
+    ) AS avg_net_revenue,
+
+    ROUND(
+        c.total_variable_cost / c.night_orders,
+        2
+    ) AS avg_variable_cost,
+
+    ROUND(
+        (c.allocated_cost + e.unallocated_cost)
+        / c.night_orders,
+        2
+    ) AS avg_store_cost,
+
+    ROUND(
+        c.total_cm - e.unallocated_cost,
+        2
+    ) AS total_contribution_margin,
+
+    ROUND(
+        (c.total_cm - e.unallocated_cost)
+        / c.night_orders,
+        2
+    ) AS cm_per_night_order
+
+FROM city_summary AS c
+
+JOIN extra_cost AS e
+    ON c.city = e.city
+
+ORDER BY
+    (c.total_cm - e.unallocated_cost)
+    / c.night_orders ASC;
+
+-- Q8. Night customer repeat rate
+
 WITH customer_night_orders AS (
 
     SELECT
@@ -134,7 +308,8 @@ SELECT
 
 FROM customer_night_orders;
 
--- Q9 - Refund Rate
+-- Q9. Refunded GMV as a percentage of GMV
+
 SELECT
     order_period,
 
@@ -160,7 +335,8 @@ GROUP BY order_period
 
 ORDER BY order_period;
 
--- Q10 - Duplicate Rows Removed
+-- Q10. Duplicate order rows removed
+
 SELECT
     COUNT(*) AS raw_records,
 
@@ -178,7 +354,8 @@ SELECT
 
 FROM raw_orders;
 
--- Q11 - UTC Timestamp Count
+-- Q11. Raw records with UTC timestamps
+
 SELECT
     COUNT(*) AS total_raw_records,
 
@@ -200,4 +377,77 @@ SELECT
     ) AS utc_percentage
 
 FROM raw_orders;
+
+-- Q12. Night orders per assigned user and free delivery lift
+
+WITH customer_orders AS (
+
+    SELECT
+        customer_id,
+        COUNT(*) AS night_orders
+
+    FROM orders
+
+    WHERE since_launch = TRUE
+      AND is_night = TRUE
+
+    GROUP BY customer_id
+),
+
+group_metrics AS (
+
+    SELECT
+        e.experiment_group,
+
+        COUNT(*) AS assigned_users,
+
+        SUM(COALESCE(c.night_orders, 0))
+            AS total_night_orders,
+
+        AVG(COALESCE(c.night_orders, 0))
+            AS orders_per_user
+
+    FROM experiment_assignment AS e
+
+    LEFT JOIN customer_orders AS c
+        ON e.customer_id = c.customer_id
+
+    GROUP BY e.experiment_group
+),
+
+comparison AS (
+
+    SELECT
+
+        MAX(
+            CASE
+                WHEN experiment_group = 'control'
+                THEN orders_per_user
+            END
+        ) AS control_avg,
+
+        MAX(
+            CASE
+                WHEN experiment_group = 'free_delivery'
+                THEN orders_per_user
+            END
+        ) AS treatment_avg
+
+    FROM group_metrics
+)
+
+SELECT
+    ROUND(control_avg, 6)
+        AS control_orders_per_user,
+
+    ROUND(treatment_avg, 6)
+        AS free_delivery_orders_per_user,
+
+    ROUND(
+        100.0 * (treatment_avg - control_avg)
+        / NULLIF(control_avg, 0),
+        2
+    ) AS lift_pct
+
+FROM comparison;
 

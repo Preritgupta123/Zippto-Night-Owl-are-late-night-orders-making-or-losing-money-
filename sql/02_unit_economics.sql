@@ -1,4 +1,5 @@
 -- Order Economics
+
 CREATE OR REPLACE VIEW order_economics AS
 
 SELECT
@@ -35,6 +36,7 @@ LEFT JOIN rider_cost AS r
 WHERE o.since_launch = TRUE;
 
 -- Store Night Calendar
+
 CREATE OR REPLACE VIEW store_night_calendar AS
 
 WITH operating_dates AS (
@@ -62,6 +64,7 @@ CROSS JOIN operating_dates AS d
 WHERE s.night_enabled = TRUE;
 
 -- Store Night Costs
+
 CREATE OR REPLACE VIEW store_night_costs AS
 
 WITH night_order_counts AS (
@@ -107,6 +110,7 @@ LEFT JOIN night_order_counts AS n
     AND c.order_date = n.order_date;
 
 -- Order Profitability
+
 CREATE OR REPLACE VIEW order_profitability AS
 
 SELECT
@@ -133,4 +137,115 @@ LEFT JOIN store_night_costs AS s
     ON o.store_id = s.store_id
     AND o.order_date = s.order_date
     AND o.is_night = TRUE;
+
+-- Hourly Profitability Analysis
+
+SELECT
+    order_hour,
+    COUNT(*) AS total_orders,
+    ROUND(AVG(gmv), 2) AS avg_order_value,
+    ROUND(AVG(net_revenue), 2) AS avg_net_revenue,
+    ROUND(AVG(rider_cost), 2) AS avg_rider_cost,
+    ROUND(AVG(packaging_cost), 2) AS avg_packaging_cost,
+    ROUND(AVG(allocated_store_cost), 2) AS avg_store_cost,
+    ROUND(AVG(cm_before_store_cost), 2) AS cm_before_store_cost,
+    ROUND(SUM(contribution_margin), 2) AS total_cm,
+    ROUND(AVG(contribution_margin), 2) AS cm_per_order
+
+FROM order_profitability
+
+WHERE is_night = TRUE
+
+GROUP BY order_hour
+
+ORDER BY order_hour;
+
+-- City Hourly Profitability Analysis
+
+SELECT
+    city,
+    order_hour,
+    order_period,
+    COUNT(*) AS total_orders,
+    ROUND(AVG(gmv), 2) AS avg_order_value,
+    ROUND(AVG(net_revenue), 2) AS avg_net_revenue,
+    ROUND(AVG(rider_cost), 2) AS avg_rider_cost,
+    ROUND(AVG(packaging_cost), 2) AS avg_packaging_cost,
+    ROUND(AVG(allocated_store_cost), 2) AS avg_store_cost,
+    ROUND(SUM(contribution_margin), 2) AS total_cm,
+    ROUND(AVG(contribution_margin), 2) AS cm_per_order
+
+FROM order_profitability
+
+GROUP BY city, order_hour, order_period
+
+ORDER BY city, order_hour;
+
+-- Break Even Analysis
+
+WITH city_contribution AS (
+
+    SELECT
+        city,
+        COUNT(*) AS total_night_orders,
+        AVG(cm_before_store_cost) AS avg_contribution
+
+    FROM order_profitability
+
+    WHERE is_night = TRUE
+
+    GROUP BY city
+),
+
+store_capacity AS (
+
+    SELECT
+        city,
+        COUNT(*) AS total_store_nights
+
+    FROM store_night_calendar
+
+    GROUP BY city
+)
+
+SELECT
+    c.city,
+    c.total_night_orders,
+    s.total_store_nights,
+
+    ROUND(
+        c.total_night_orders * 1.0
+        / s.total_store_nights, 2
+    ) AS current_orders_per_store_night,
+
+    ROUND(
+        c.avg_contribution, 2
+    ) AS contribution_before_store_cost,
+
+    CASE
+        WHEN c.avg_contribution > 0
+        THEN CEIL(
+            2300.0 / c.avg_contribution
+        )
+    END AS break_even_orders,
+
+    CASE
+        WHEN c.avg_contribution > 0
+        THEN ROUND(
+            (
+                (2300.0 / c.avg_contribution)
+                /
+                (c.total_night_orders * 1.0
+                / s.total_store_nights)
+                - 1
+            ) * 100, 2
+        )
+    END AS required_growth_pct
+
+FROM city_contribution AS c
+
+JOIN store_capacity AS s
+    ON c.city = s.city
+
+ORDER BY required_growth_pct DESC;
 
