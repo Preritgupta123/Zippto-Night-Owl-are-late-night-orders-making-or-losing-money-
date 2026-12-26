@@ -1,67 +1,47 @@
-### Project Progress
+# Zippto Night Owl | Are late-night orders profitable?
 
-- [x] Project and environment setup
-- [x] Data loading
-- [x] Exploratory data analysis
-- [x] Data quality investigation
-- [x] City name standardisation
-- [x] Timestamp standardisation
-- [x] Duplicate removal
-- [x] Test transaction removal
-- [x] Refund processing
-- [x] Feature engineering
-- [x] Financial reconciliation
-- [x] Automated data validation
-- [x] Data quality audit
-- [x] Processed dataset export
-- [ ] SQL business analysis
-- [ ] Unit economics
-- [ ] A/B testing
-- [ ] Interactive dashboard
-- [ ] CFO recommendation memo
-- [ ] Final report
+[Live dashboard](https://zippto-night-owl-prerit.streamlit.app/) · [CFO memo and report](reports/Zippto_Night_Owl.pdf) · [12 business answers and SQL](reports/business_answer_table.csv)
 
-### Data Quality Summary
+**Pause expansion and end the blanket free-delivery offer.** Across four cities, 29,343 night orders generated ₹48.71 each before store costs. Allocating ₹70.23 per order for overnight operations turned that into a **₹21.52 loss per order**, or ₹6.32 lakh over eight weeks.
 
-| Metric | Result |
-|--------|-------:|
-| Raw transaction records | 340,249 |
-| Duplicate records removed | 3,702 |
-| Test orders removed after deduplication | 900 |
-| Cancelled orders excluded | 8,661 |
-| Refund transactions consolidated | 10,005 |
-| Final delivered orders | 316,981 |
-| Data retention rate | 93.16% |
-| Final analytical columns | 28 |
+Keep paid night delivery on trial in Bengaluru and Mumbai. Test fewer overnight stores in Gurugram and Hyderabad, which accounted for 83.81% of the night loss. Check which costs can actually be avoided and monitor on-time delivery and refunds before making closures permanent.
 
-### Data Preparation
+## What the experiment showed
 
-The data preparation pipeline includes:
+The experiment randomly assigned 42,000 customers. The analysis includes customers who placed no orders.
 
-- Standardisation of 13 city labels into four cities.
-- Conversion of 102,224 UTC timestamps to IST.
-- Cross-system duplicate identification and removal.
-- Refund reconciliation using a validated LEFT JOIN.
-- Creation of nine analytical features.
-- Automated data quality and financial integrity checks.
+| Night metric | Control | Free delivery | Difference |
+|---|---:|---:|---:|
+| Orders per assigned user | 0.6501 | 0.7467 | +14.85% |
+| Conversion | 21.18% | 21.53% | +0.35 percentage points |
+| Contribution per assigned user | −₹5.41 | −₹24.58 | −₹19.17 |
 
-### Reproducing the Analysis
+Order frequency rose significantly, but the weekly lift fell from 36.57% in week one to −0.03% in week eight. Conversion and average order value showed no statistically significant change. The contribution difference includes allocated costs, so it cannot directly predict cash savings from ending the offer.
 
-1. Clone the repository.
-2. Create and activate a Python virtual environment.
-3. Install dependencies using `pip install -r requirements.txt`.
-4. Place the original Zippto Night Owl v1.1 dataset files
-   inside the data/raw directory.
-5. Execute notebooks/01_data_quality.ipynb from top to bottom
-   with the notebooks directory as the working directory.
+[A/B test results](reports/ab_test_results.csv) · [Weekly lift](reports/weekly_novelty_effect.csv)
 
-### Generated Outputs
+## Scope and method
 
-| File | Description |
-|------|-------------|
-| data/processed/orders_cleaned.parquet | Cleaned analytical dataset generated locally |
-| reports/data_quality_audit.csv | Data quality audit report |
+- **Full dataset** — 316,981 delivered orders from 3 August to 22 November 2026 after cleaning and refund reconciliation. See the [quality audit](reports/data_quality_audit.csv).
+- **Dashboard and launch analysis** — 173,726 delivered orders from 28 September to 22 November 2026. Night runs from midnight to just before 4 AM IST.
+- **Contribution** — 22% of GMV after discounts plus delivery fees, less rider, packaging and allocated overnight store costs. Refunds reduce net GMV and are reported separately.
 
-### Author
+## Run the dashboard
 
-Prerit Gupta
+The dashboard reads the two CSVs in `dashboard/`. From the project root, run these commands in Windows PowerShell with Python 3.11 installed.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r dashboard/requirements.txt
+.\.venv\Scripts\python.exe -m streamlit run dashboard/app.py
+```
+
+## Reproduce the analysis
+
+1. Extract the India AI Open Round 2 Data Analyst (Build) **Zippto Night Owl v1.1** files directly into `data/raw/`. Keep the dataset README there. Raw data and the cleaned Parquet file are excluded from Git.
+2. From the project root, run `.\.venv\Scripts\python.exe -m pip install -r requirements.txt` in the environment created above.
+3. In VS Code, choose the `.venv` kernel and run [01_data_quality.ipynb](notebooks/01_data_quality.ipynb), then [02_business_analysis.ipynb](notebooks/02_business_analysis.ipynb) from top to bottom with `notebooks/` as the working directory.
+
+The analysis notebook creates the DuckDB views used by the exported [business queries](sql/01_business_questions.sql) and [unit economics queries](sql/02_unit_economics.sql).
+
+**Prerit Gupta** · India AI Open · Round 2
